@@ -26,9 +26,8 @@ function MacDownload() {
   )
 }
 
-/** Set this to the App Store link the day the iPhone app goes live; until then
- *  the card says it is coming rather than pointing at a page that does not exist. */
-const IOS_APP_STORE: string | null = null
+// ponytail: one universal purchase, so iPhone and Mac share the listing.
+const IOS_APP_STORE: string | null = MAC_APP_STORE
 
 function IosDownload() {
   const body = (
@@ -225,7 +224,7 @@ export function Landing() {
             )}
           </div>
           <p className="hero-note">
-            Free everywhere — the same reader in a browser tab, in your Dock, and soon on your iPhone.{' '}
+            Free everywhere — the same reader in a browser tab, in your Dock, and on your iPhone.{' '}
             <a href="#mac">What is the difference?</a>
           </p>
         </section>
