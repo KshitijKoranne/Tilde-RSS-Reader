@@ -62,6 +62,9 @@ export function Suggestions({ compact = false }: { compact?: boolean }) {
               <button
                 type="button"
                 className="btn btn-ghost suggest-btn"
+                // Eighteen identical "Subscribe"s tell a screen reader nothing.
+                // The visible word leads so voice control still matches it.
+                aria-label={`${pending === feed.url ? 'Adding' : 'Subscribe to'} ${feed.title}`}
                 onClick={() => void subscribe(feed.url, group.name)}
                 disabled={pending !== null}
               >

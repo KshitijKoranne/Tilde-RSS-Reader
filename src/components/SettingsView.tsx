@@ -113,6 +113,7 @@ function SubscriptionRow({ feed }: { feed: Feed }) {
       <button
         type="button"
         className="list-action"
+        aria-label={`Unsubscribe from ${feed.title}`}
         onClick={() => void store.removeFeed(feed.id)}
       >
         Unsubscribe
@@ -181,8 +182,8 @@ export function SettingsView() {
         <span className="kicker set-legend">Reading</span>
         <div className="set-group">
           <div>
-            <label className="kicker set-label">Reading typeface</label>
-            <div className="seg">
+            <span id="set-font-l" className="kicker set-label">Reading typeface</span>
+            <div className="seg" role="group" aria-labelledby="set-font-l">
               {FONTS.map((font) => (
                 <button
                   key={font}
@@ -200,8 +201,8 @@ export function SettingsView() {
           </div>
 
           <div>
-            <label className="kicker set-label">Text size in the reader</label>
-            <div className="seg">
+            <span id="set-size-l" className="kicker set-label">Text size in the reader</span>
+            <div className="seg" role="group" aria-labelledby="set-size-l">
               {SIZES.map((size) => (
                 <button
                   key={size}
@@ -217,8 +218,8 @@ export function SettingsView() {
           </div>
 
           <div>
-            <label className="kicker set-label">List density</label>
-            <div className="seg">
+            <span id="set-density-l" className="kicker set-label">List density</span>
+            <div className="seg" role="group" aria-labelledby="set-density-l">
               {DENSITIES.map((density) => (
                 <button
                   key={density}
@@ -234,8 +235,8 @@ export function SettingsView() {
           </div>
 
           <div>
-            <label className="kicker set-label">Keep articles for</label>
-            <div className="seg">
+            <span id="set-keep-l" className="kicker set-label">Keep articles for</span>
+            <div className="seg" role="group" aria-labelledby="set-keep-l">
               {RETENTIONS.map((retention) => (
                 <button
                   key={retention}
