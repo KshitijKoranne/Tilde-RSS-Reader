@@ -26,7 +26,7 @@ const SIZES: ReaderSize[] = ['Small', 'Regular', 'Large']
 const DENSITIES: ListDensity[] = ['Comfortable', 'Compact']
 const RETENTIONS: Retention[] = ['Keep everything', '1 year', '6 months', '3 months']
 
-const TOGGLES: { key: keyof Settings; label: string; note: string; desktopOnly?: boolean; keyboardOnly?: boolean }[] = [
+const TOGGLES: { key: keyof Settings; label: string; note: string; appOnly?: boolean; keyboardOnly?: boolean }[] = [
   {
     key: 'markReadOnScroll',
     label: 'Mark read when scrolled past',
@@ -64,11 +64,24 @@ const TOGGLES: { key: keyof Settings; label: string; note: string; desktopOnly?:
     label: 'Refresh when you come back to Tilde',
     note: 'Checks your sources on return if the last check was over five minutes ago. The 15-minute refresh carries on either way.',
   },
+  isMobile()
+    ? {
+        key: 'dockBadge',
+        label: 'Show the unread count on the app icon',
+        note: 'iPhone asks once to allow badges. If you said no, turn Badges on for Tilde in Settings, Notifications.',
+        appOnly: true,
+      }
+    : {
+        key: 'dockBadge',
+        label: 'Show the unread count on the Dock icon',
+        note: 'Off by default. Tilde never nags unless you ask it to.',
+        appOnly: true,
+      },
   {
-    key: 'dockBadge',
-    label: 'Show the unread count on the Dock icon',
-    note: 'Off by default. Tilde never nags unless you ask it to.',
-    desktopOnly: true,
+    key: 'icloudSync',
+    label: 'Sync with iCloud',
+    note: 'Keeps your sources, what you have read and what you saved the same on your Mac and iPhone. Turn it on on each one. Uses your own iCloud account; there is still no Tilde account.',
+    appOnly: true,
   },
 ]
 
@@ -258,7 +271,7 @@ export function SettingsView() {
 
           {TOGGLES.filter(
             (toggle) =>
-              (!toggle.desktopOnly || (isDesktopApp() && !isMobile())) && !(toggle.keyboardOnly && isTouch()),
+              (!toggle.appOnly || isDesktopApp()) && !(toggle.keyboardOnly && isTouch()),
           ).map((toggle) => (
             <button
               key={toggle.key}
@@ -346,14 +359,14 @@ export function SettingsView() {
           <p className="set-prose">
             <Tilde /> fetches your feeds and keeps every article in a local index on this device.
             There is no <Tilde /> account, no analytics, and nothing is stored on a server. Each
-            source is requested directly from your device. Deleting <Tilde /> removes everything.{' '}
+            source is requested directly from your device. If you turn on iCloud sync, your sources, read marks and saved articles also go to your own iCloud. Deleting <Tilde /> removes everything.{' '}
             <a href="https://tilde.kjrlabs.in/privacy.html">Privacy policy</a>
           </p>
         ) : isDesktopApp() ? (
           <p className="set-prose">
             <Tilde /> fetches your feeds and keeps every article in a local index on this Mac.
             There is no <Tilde /> account, no analytics, and nothing is stored on a server. Each
-            source is requested directly from your Mac. The index lives in a folder named{' '}
+            source is requested directly from your Mac. If you turn on iCloud sync, your sources, read marks and saved articles also go to your own iCloud. The index lives in a folder named{' '}
             <code>in.kjrlabs.tilde</code> inside <code>~/Library</code>, which macOS keeps even after{' '}
             <Tilde /> is moved to the Trash; delete that folder to remove everything.{' '}
             <a href="https://tilde.kjrlabs.in/privacy.html">Privacy policy</a>

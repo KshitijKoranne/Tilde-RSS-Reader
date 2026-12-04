@@ -14,5 +14,8 @@
     <string>AA2WGR36B2.in.kjrlabs.tilde</string>
     <key>com.apple.developer.team-identifier</key>
     <string>AA2WGR36B2</string>
+    <!-- iCloud key-value storage, for the optional sync -->
+    <key>com.apple.developer.ubiquity-kvstore-identifier</key>
+    <string>AA2WGR36B2.in.kjrlabs.tilde</string>
 </dict>
 </plist>

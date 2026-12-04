@@ -6,7 +6,7 @@
  * `fetch_document` below and the deployed proxy stops being part of the
  * picture entirely: the Mac app talks to the sources directly.
  *
- * Four commands is the whole surface. Everything else — parsing, sanitising,
+ * A handful of commands is the whole surface. Everything else — parsing, sanitising,
  * storage, the entire interface — is the same TypeScript the website runs.
  */
 
@@ -199,6 +199,73 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/* iCloud sync. The whole library is one JSON string under one key in iCloud
+ * key-value storage: no container, no files, no account of ours. The merge
+ * lives in src/lib/cloud.ts; this side only reads and writes the string.
+ * Sync commands run on the main thread, which is where Foundation wants them. */
+#[cfg(target_vendor = "apple")]
+mod cloud {
+    use objc2_foundation::{NSString, NSUbiquitousKeyValueStore};
+
+    const KEY: &str = "tilde";
+
+    pub fn get() -> Option<String> {
+        let store = NSUbiquitousKeyValueStore::defaultStore();
+        store.synchronize();
+        store.stringForKey(&NSString::from_str(KEY)).map(|value| value.to_string())
+    }
+
+    pub fn set(value: &str) {
+        let store = NSUbiquitousKeyValueStore::defaultStore();
+        store.setString_forKey(Some(&NSString::from_str(value)), &NSString::from_str(KEY));
+        store.synchronize();
+    }
+}
+
+#[cfg(not(target_vendor = "apple"))]
+mod cloud {
+    pub fn get() -> Option<String> {
+        None
+    }
+    pub fn set(_value: &str) {}
+}
+
+#[tauri::command]
+fn cloud_get() -> Option<String> {
+    cloud::get()
+}
+
+#[tauri::command]
+fn cloud_set(value: String) {
+    cloud::set(&value)
+}
+
+/// iOS draws an icon badge only after the person allows it. The prompt shows
+/// once; after that iOS answers from what they chose. The Mac needs no ask.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn allow_badge() -> bool {
+    use objc2_user_notifications::{UNAuthorizationOptions, UNUserNotificationCenter};
+    let (sender, answer) = std::sync::mpsc::channel();
+    {
+        // The block is not Send, so it is dropped before the await below.
+        let done = block2::RcBlock::new(move |granted: objc2::runtime::Bool, _error| {
+            let _ = sender.send(granted.as_bool());
+        });
+        UNUserNotificationCenter::currentNotificationCenter()
+            .requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Badge, &done);
+    }
+    tauri::async_runtime::spawn_blocking(move || answer.recv().unwrap_or(false))
+        .await
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+async fn allow_badge() -> bool {
+    true
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -222,7 +289,10 @@ pub fn run() {
             fetch_document,
             save_text_file,
             pick_text_file,
-            open_external
+            open_external,
+            cloud_get,
+            cloud_set,
+            allow_badge
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tilde");

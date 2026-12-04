@@ -301,6 +301,14 @@ export async function saveSettings(settings: Settings): Promise<void> {
   await (await db()).put('meta', settings, 'settings')
 }
 
+export async function getMeta<T>(key: string): Promise<T | undefined> {
+  return (await (await db()).get('meta', key)) as T | undefined
+}
+
+export async function setMeta(key: string, value: unknown): Promise<void> {
+  await (await db()).put('meta', value, key)
+}
+
 export async function getFlag(key: string): Promise<boolean> {
   return Boolean(await (await db()).get('meta', key))
 }

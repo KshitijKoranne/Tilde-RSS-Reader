@@ -55,6 +55,11 @@ jobs:
           grep -q 'TARGETED_DEVICE_FAMILY: "1"' src-tauri/gen/apple/project.yml \
             || { echo "::error::iPad family is still on"; exit 1; }
 
+      - name: iCloud key-value entitlement is in the project
+        run: |
+          grep -rq 'ubiquity-kvstore-identifier' src-tauri/gen/apple/*_iOS/*.entitlements \
+            || { echo "::error::iCloud key-value entitlement missing"; exit 1; }
+
       - name: Build for the simulator
         run: npx tauri ios build --ci --debug --target aarch64-sim
 

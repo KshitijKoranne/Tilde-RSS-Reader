@@ -1,4 +1,4 @@
-/* The two places Tilde runs, and the four things they do differently.
+/* The two places Tilde runs, and the few things they do differently.
  *
  * The Mac build is not a fork: it is this same bundle inside a Tauri window.
  * Everything above this file — the parser, the sanitiser, the store, every
@@ -54,12 +54,26 @@ async function command<T>(name: string, args?: Record<string, unknown>): Promise
   return (await invoke())<T>(name, args)
 }
 
-/** Puts a number on the Dock icon; 0 takes it off. A no-op in a browser, which
- *  has no Dock. Callers decide whether the badge is wanted at all. */
+let badgeAllowed: Promise<boolean> | null = null
+
+/** Puts a number on the Dock or app icon; 0 takes it off. A no-op in a
+ *  browser, which has no icon. Callers decide whether the badge is wanted. */
 export async function setDockBadge(count: number): Promise<void> {
   if (!isDesktopApp()) return
+  // iOS shows the number only once the person allows badges. Asked once; iOS
+  // remembers the answer, and a "no" is changed in the Settings app.
+  if (isMobile() && !(await (badgeAllowed ??= command<boolean>('allow_badge')))) return
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   await getCurrentWindow().setBadgeCount(count > 0 ? count : undefined)
+}
+
+/** The synced library as iCloud holds it; null when there is none yet. App only. */
+export async function cloudGet(): Promise<string | null> {
+  return command<string | null>('cloud_get')
+}
+
+export async function cloudSet(value: string): Promise<void> {
+  await command<void>('cloud_set', { value })
 }
 
 /** Opens a link in the user's own browser. */
