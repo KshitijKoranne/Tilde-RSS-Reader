@@ -10,13 +10,14 @@ import {
 } from 'react'
 import { forgetHaystacks, searchArchive } from './archive'
 import { forgetBodies, rememberBody } from './bodies'
+import * as cloud from './cloud'
 import * as db from './db'
 import { extractArticle } from './extract'
 import { groupFeeds, makeFeed, refreshFeeds, resolveFeed, toArticles, type FeedGroup } from './feeds'
 import { plural } from './format'
 import { writeGlance } from './glance'
 import { downloadOpml, parseOpml } from './opml'
-import { setDockBadge } from './platform'
+import { cloudGet, cloudSet, setDockBadge } from './platform'
 import {
   DEFAULT_SETTINGS,
   RETENTION_DAYS,
@@ -38,6 +39,12 @@ const UNDO_MS = 8000
 /* Search waits this long after the last keystroke. Long enough that typing a
  * word costs one search rather than five, short enough to feel like none. */
 const SEARCH_DEBOUNCE_MS = 120
+
+/* iCloud sync looks for news from other devices this often, and sends its own
+ * changes this long after the last one. Reading the store is local and cheap;
+ * iCloud moves the data in its own time. */
+const CLOUD_POLL_MS = 60 * 1000
+const CLOUD_PUSH_MS = 3000
 
 export interface Toast {
   message: string
@@ -178,11 +185,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const seq = useRef(1)
   const nextSeq = useCallback(() => seq.current++, [])
 
+  /* The sync document, or null while iCloud sync is off. Every change the
+   * reader makes is written into it as it happens, so a change made while
+   * offline, or just before quitting, is still there for the next sync. */
+  const cloudDoc = useRef<cloud.CloudDoc | null>(null)
+  const note = useCallback((change: (doc: cloud.CloudDoc) => void) => {
+    const doc = cloudDoc.current
+    if (!doc) return
+    change(doc)
+    void db.setMeta('cloud', doc)
+  }, [])
+
   /* ── persistence ─────────────────────────────────────────────────────── */
 
   const persistArticles = useCallback((changed: Article[]) => {
+    note((doc) => cloud.noteArticles(doc, changed))
     void db.saveArticles(changed).catch(() => notify('Could not save to this device.', 'error'))
-  }, [notify])
+  }, [notify, note])
 
   /* State updaters stay pure — the write to disk happens beside setState, not
    * inside it, so a double-invoked updater cannot double-write. */
@@ -217,6 +236,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .filter((i) => !removed.current.has(i.article.feedId))
       const fresh = incoming.map((i) => i.article)
       if (!nextFeeds.length && !fresh.length) return
+
+      // A new article that another device already read or saved arrives that way.
+      const doc = cloudDoc.current
+      for (const a of doc ? fresh : []) {
+        if (existing.has(a.id)) continue
+        const read = doc!.read[cloud.hashId(a.id)]
+        if (read) a.read = read > 0
+        if (doc!.saved[a.id]) a.starred = doc!.saved[a.id].on
+      }
 
       setFeeds((current) => {
         const byId = new Map(nextFeeds.map((f) => [f.id, f]))
@@ -583,6 +611,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setArticles((current) =>
           [...fresh, ...current].sort((a, b) => b.publishedAt - a.publishedAt),
         )
+        note((doc) => cloud.noteFeed(doc, feed))
         await db.saveFeed(feed)
         await db.saveIncoming(incoming)
         notify(`Following ${feed.title}.`)
@@ -590,10 +619,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setBusy(false)
       }
     },
-    [notify, nextSeq],
+    [notify, nextSeq, note],
   )
 
-  const removeFeed = useCallback(
+  /* Letting go of a source, here or on another device. */
+  const dropFeed = useCallback(
     async (id: string) => {
       const feed = latest.current.feeds.find((f) => f.id === id)
       removed.current.add(id)
@@ -609,9 +639,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // on an empty list with no way to find the suggestions again.
       if (latest.current.feeds.length <= 1) setView('welcome')
       await db.deleteFeed(id)
+      return feed
+    },
+    [],
+  )
+
+  const removeFeed = useCallback(
+    async (id: string) => {
+      const feed = await dropFeed(id)
+      if (feed) note((doc) => cloud.noteFeed(doc, feed, true))
       notify(`Unsubscribed from ${feed?.title ?? 'that source'}.`)
     },
-    [notify],
+    [dropFeed, notify, note],
   )
 
   const setFeedGroup = useCallback(
@@ -623,9 +662,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setFeeds((current) => current.map((f) => (f.id === id ? updated : f)))
       // Looking at a group you have just emptied would show nothing at all.
       setGroupName((current) => (current === feed.group ? null : current))
+      note((doc) => cloud.noteFeed(doc, updated))
       await db.saveFeed(updated)
     },
-    [],
+    [note],
   )
 
   const toggleGroup = useCallback((name: string) => {
@@ -669,6 +709,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }))
 
         setFeeds((current) => [...current, ...added].sort((a, b) => a.title.localeCompare(b.title)))
+        note((doc) => added.forEach((feed) => cloud.noteFeed(doc, feed)))
         await db.saveFeeds(added)
         latest.current = { ...latest.current, feeds: [...latest.current.feeds, ...added] }
         notify(`Imported ${added.length} ${added.length === 1 ? 'feed' : 'feeds'}. Fetching…`)
@@ -677,7 +718,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setBusy(false)
       }
     },
-    [ingest, notify],
+    [ingest, notify, note],
   )
 
   const exportOpml = useCallback(() => {
@@ -703,6 +744,100 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // A shorter retention is a request to forget now, not at the next launch.
     if (patch.retention) void prune(patch.retention)
   }, [prune])
+
+  /* ── iCloud sync ─────────────────────────────────────────────────────── */
+
+  /* Merge with what iCloud holds, bring this device in line with the result,
+   * and write the result back if it says anything iCloud did not know. */
+  const syncing = useRef(false)
+  const syncPass = useCallback(async () => {
+    const remote = await cloudGet()
+    if (!cloudDoc.current) return
+    // Merged, trimmed and swapped in without an await between, so a change
+    // noted meanwhile lands in the document that is kept.
+    const text = cloud.serialize(cloud.merge(cloudDoc.current, cloud.parse(remote)))
+    const doc = cloud.parse(text)
+    cloudDoc.current = doc
+    await db.setMeta('cloud', doc)
+
+    const { feeds: localFeeds, articles: localArticles } = latest.current
+    const changes = cloud.reconcile(doc, localFeeds, localArticles)
+
+    for (const id of changes.drop) await dropFeed(id)
+    if (changes.regroup.length) {
+      const byId = new Map(changes.regroup.map((f) => [f.id, f]))
+      setFeeds((current) => current.map((f) => byId.get(f.id) ?? f))
+      await db.saveFeeds(changes.regroup)
+    }
+    if (changes.articles.length || changes.saved.length) {
+      const saved = changes.saved.map((a) => ({ ...a, seq: nextSeq() }))
+      const byId = new Map(changes.articles.map((a) => [a.id, a]))
+      setArticles((current) =>
+        [...saved, ...current.map((a) => byId.get(a.id) ?? a)].sort((a, b) => b.publishedAt - a.publishedAt),
+      )
+      persistArticles([...changes.articles, ...saved])
+    }
+    if (changes.add.length) {
+      changes.add.forEach((f) => removed.current.delete(f.id))
+      setFeeds((current) => [...current, ...changes.add].sort((a, b) => a.title.localeCompare(b.title)))
+      setView((current) => (current === 'welcome' ? 'inbox' : current))
+      await db.saveFeeds(changes.add)
+      latest.current = { ...latest.current, feeds: [...latest.current.feeds, ...changes.add] }
+      await ingest(changes.add)
+    }
+
+    if (text !== remote) await cloudSet(text)
+  }, [dropFeed, ingest, nextSeq, persistArticles])
+
+  const syncCloud = useCallback(async () => {
+    if (!cloudDoc.current || syncing.current) return
+    syncing.current = true
+    try {
+      await syncPass()
+    } catch {
+      // Offline, or not signed in to iCloud: the next pass tries again.
+    } finally {
+      syncing.current = false
+    }
+  }, [syncPass])
+
+  /* On: load the document, or start one from this device's library. Off:
+   * forget it, so turning sync on again starts clean instead of replaying
+   * stale state over changes made in between. */
+  const icloudSync = settings.icloudSync
+  useEffect(() => {
+    if (!ready) return
+    if (!icloudSync) {
+      if (cloudDoc.current) {
+        cloudDoc.current = null
+        void db.setMeta('cloud', null)
+      }
+      return
+    }
+    void (async () => {
+      cloudDoc.current ??=
+        (await db.getMeta<cloud.CloudDoc>('cloud')) ??
+        cloud.seed(latest.current.feeds, latest.current.articles)
+    })()
+    const pull = () => {
+      if (document.visibilityState === 'visible') void syncCloud()
+    }
+    const timer = window.setInterval(pull, CLOUD_POLL_MS)
+    document.addEventListener('visibilitychange', pull)
+    window.addEventListener('focus', pull)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', pull)
+      window.removeEventListener('focus', pull)
+    }
+  }, [ready, icloudSync, syncCloud])
+
+  // Push soon after anything changes — and the first pass, once turned on.
+  useEffect(() => {
+    if (!ready || !icloudSync) return
+    const timer = window.setTimeout(() => void syncCloud(), CLOUD_PUSH_MS)
+    return () => window.clearTimeout(timer)
+  }, [ready, icloudSync, articles, feeds, syncCloud])
 
   const value: TildeStore = {
     ready, feeds, articles, settings,

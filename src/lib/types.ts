@@ -76,8 +76,10 @@ export interface Settings {
   showAllHints: boolean
   /** Check the sources when the window comes back into view. */
   refreshOnFocus: boolean
-  /** Mac app only: the unread count on the Dock icon. */
+  /** App only: the unread count on the Dock icon, or the iPhone's app icon. */
   dockBadge: boolean
+  /** App only: keep sources, read state and saved articles in step over iCloud. */
+  icloudSync: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -96,6 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showAllHints: false,
   refreshOnFocus: false,
   dockBadge: false,
+  icloudSync: false,
 }
 
 /** 'welcome' is the first-run source picker; it is not a rail destination. */

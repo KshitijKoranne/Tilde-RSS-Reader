@@ -9,6 +9,15 @@ import { StoreProvider, useStore } from './store'
 const setBadgeCount = vi.fn(async (_count?: number) => {})
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setBadgeCount }) }))
 
+// Stands in for iCloud key-value storage: one string, shared by every "device".
+const icloud = vi.hoisted(() => ({ value: null as string | null }))
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: async (command: string, args?: { value: string }) => {
+    if (command === 'cloud_get') return icloud.value
+    if (command === 'cloud_set') icloud.value = args!.value
+  },
+}))
+
 /* The reader end to end, minus the network and the interface.
  *
  * fetcher.ts is the one place Tilde talks to the world, and the native build
@@ -336,6 +345,43 @@ describe('the reader, end to end', () => {
         await act(async () => store.update({ refreshOnFocus: true }))
         await comeBack(2)
         expect(fetches).toBe(0)
+      })
+    })
+
+    describe('iCloud sync', () => {
+      beforeEach(() => {
+        icloud.value = null
+        ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+      })
+      afterEach(() => {
+        delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+      })
+
+      const pull = async () => {
+        await act(async () => void window.dispatchEvent(new Event('focus')))
+        await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+      }
+
+      it('carries sources and read state to a second device', async () => {
+        await act(async () => store.update({ icloudSync: true }))
+        await pull()
+        const first = store.articles.find((a) => a.guid === 'one')!
+        await act(async () => store.setRead(first.id, true))
+        await pull()
+        expect(icloud.value).toContain(FEED_URL)
+
+        // A second device: nothing on it yet.
+        cleanup()
+        await emptyDatabase()
+        await boot()
+        expect(store.feeds).toHaveLength(0)
+
+        await act(async () => store.update({ icloudSync: true }))
+        await pull()
+        await pull() // brings in the source, fetches it, then marks what was read
+        expect(store.feeds.map((f) => f.id)).toEqual([FEED_URL])
+        expect(store.articles.find((a) => a.guid === 'one')?.read).toBe(true)
+        expect(store.articles.find((a) => a.guid === 'two')?.read).toBe(false)
       })
     })
 

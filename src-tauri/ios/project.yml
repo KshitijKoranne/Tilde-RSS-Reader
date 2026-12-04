@@ -76,6 +76,9 @@ targets:
         {{this.key}}: {{this.value}}{{/each}}
     entitlements:
       path: {{app.name}}_iOS/{{app.name}}_iOS.entitlements
+      properties:
+        # iCloud key-value storage, for the optional sync. Same store as the Mac app.
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
