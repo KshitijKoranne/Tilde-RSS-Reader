@@ -359,6 +359,11 @@ export function Landing() {
             </article>
           </div>
 
+          <p className="compare-note">
+            New features reach the web first, so it is always the most up-to-date version of{' '}
+            <Tilde />. The Mac and iPhone apps follow soon after, once each update clears App Store
+            review.
+          </p>
         </section>
 
         <section id="keys" className="keys">
