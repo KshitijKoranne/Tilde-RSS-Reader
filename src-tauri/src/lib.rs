@@ -247,11 +247,14 @@ fn cloud_set(value: String) {
 async fn allow_badge() -> bool {
     use objc2_user_notifications::{UNAuthorizationOptions, UNUserNotificationCenter};
     let (sender, answer) = std::sync::mpsc::channel();
-    let done = block2::RcBlock::new(move |granted: objc2::runtime::Bool, _error| {
-        let _ = sender.send(granted.as_bool());
-    });
-    UNUserNotificationCenter::currentNotificationCenter()
-        .requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Badge, &done);
+    {
+        // The block is not Send, so it is dropped before the await below.
+        let done = block2::RcBlock::new(move |granted: objc2::runtime::Bool, _error| {
+            let _ = sender.send(granted.as_bool());
+        });
+        UNUserNotificationCenter::currentNotificationCenter()
+            .requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Badge, &done);
+    }
     tauri::async_runtime::spawn_blocking(move || answer.recv().unwrap_or(false))
         .await
         .unwrap_or(false)
