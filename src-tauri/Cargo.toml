@@ -1,6 +1,6 @@
 [package]
 name = "tilde"
-version = "1.4.1"
+version = "1.5.0"
 description = "All the sites you read, in one place."
 authors = ["KJR Labs"]
 license = "MIT"
