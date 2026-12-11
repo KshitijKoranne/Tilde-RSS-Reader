@@ -4,10 +4,11 @@
 # (see the rewrite in vercel.json), so letting it be indexed would only split
 # one page's ranking across two URLs. There is nothing to read there anyway —
 # every article lives in the visitor's own browser, not on the server.
+# It must stay crawlable: vercel.json sends X-Robots-Tag: noindex for /app,
+# and Google can only see that header if it may fetch the page.
 
 User-agent: *
 Allow: /
-Disallow: /app
 Disallow: /api/
 
 Sitemap: https://tilde.kjrlabs.in/sitemap.xml
