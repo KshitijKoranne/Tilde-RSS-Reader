@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { fullDate } from '../lib/format'
 import { useMarkReadOnScroll, useScrollToTop } from '../lib/hooks'
-import { isTouch } from '../lib/platform'
+import { isTouch, shareLink } from '../lib/platform'
 import { useStore } from '../lib/store'
 import { ArticleBody } from './ArticleBody'
 import { PaneButton } from './PaneButton'
@@ -111,6 +111,20 @@ export function ReaderPane() {
         >
           {selected.read ? 'Mark unread' : 'Mark read'}
         </button>
+        {selected.link && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() =>
+              void shareLink(selected.title, selected.link).then(
+                (how) => how === 'copied' && store.notify('Link copied.'),
+                () => store.notify('Could not share that link.', 'error'),
+              )
+            }
+          >
+            Share
+          </button>
+        )}
       </header>
 
       <article className="read-body scroll" ref={bodyRef}>

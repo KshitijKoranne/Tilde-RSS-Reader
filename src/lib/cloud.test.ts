@@ -33,6 +33,15 @@ describe('cloud sync', () => {
     expect(changes.articles.map((a) => a.read)).toEqual([false])
   })
 
+  it('carries a rename, but never a title that is only the address', () => {
+    const id = 'https://a.example/feed'
+    const doc = emptyDoc()
+    doc.feeds[id] = { t: 5, title: 'My name', group: '' }
+    expect(reconcile(doc, [feed(id)], []).regroup[0].title).toBe('My name')
+    doc.feeds[id] = { t: 6, title: id, group: '' }
+    expect(reconcile(doc, [{ ...feed(id), title: 'Fetched' }], []).regroup).toEqual([])
+  })
+
   it('reconciles feeds and brings in saved articles', () => {
     const doc = emptyDoc()
     noteFeed(doc, feed('https://b.example/feed', 'News'))

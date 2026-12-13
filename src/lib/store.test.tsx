@@ -146,6 +146,18 @@ describe('the reader, end to end', () => {
     expect((await db.loadArticles()).find((a) => a.id === id)?.read).toBe(true)
   })
 
+  it('renames a source, and its articles follow', async () => {
+    await act(async () => void (await store.addFeed(FEED_URL)))
+    await act(async () => store.renameFeed(FEED_URL, '  Mine  '))
+    expect(store.feeds[0].title).toBe('Mine')
+    expect(store.articles.every((a) => a.feedTitle === 'Mine')).toBe(true)
+    expect((await db.loadFeeds())[0].title).toBe('Mine')
+
+    // Empty puts the feed's own name back.
+    await act(async () => store.renameFeed(FEED_URL, ''))
+    expect(store.feeds[0].title).toBe('Example')
+  })
+
   it('walks the panes a narrow window shows: list, article, sources, list', async () => {
     await act(async () => void (await store.addFeed(FEED_URL)))
     expect(store.pane).toBe('list')

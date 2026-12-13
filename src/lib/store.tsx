@@ -100,6 +100,8 @@ interface TildeStore {
   removeFeed(id: string): Promise<void>
   /** Moves a source to a group, or out of one when given an empty name. */
   setFeedGroup(id: string, group: string): Promise<void>
+  /** Your own name for a source. Empty puts the feed's own title back. */
+  renameFeed(id: string, title: string): Promise<void>
   toggleGroup(name: string): void
   refreshAll(): Promise<void>
   importOpml(text: string): Promise<void>
@@ -661,19 +663,58 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [dropFeed, notify, note],
   )
 
+  /* Feeds changed in place — a new group or a new name, here or on another
+   * device. A new name follows into every article the source already has. */
+  const editFeeds = useCallback(async (edited: Feed[]) => {
+    const byId = new Map(edited.map((f) => [f.id, f]))
+    setFeeds((current) =>
+      current.map((f) => byId.get(f.id) ?? f).sort((a, b) => a.title.localeCompare(b.title)),
+    )
+    const renamed = latest.current.articles
+      .filter((a) => byId.has(a.feedId) && a.feedTitle !== byId.get(a.feedId)!.title)
+      .map((a) => ({ ...a, feedTitle: byId.get(a.feedId)!.title }))
+    if (renamed.length) {
+      const next = new Map(renamed.map((a) => [a.id, a]))
+      setArticles((current) => current.map((a) => next.get(a.id) ?? a))
+      await db.saveArticles(renamed)
+    }
+    await db.saveFeeds(edited)
+  }, [])
+
   const setFeedGroup = useCallback(
     async (id: string, group: string) => {
       const trimmed = group.trim()
       const feed = latest.current.feeds.find((f) => f.id === id)
       if (!feed || feed.group === trimmed) return
       const updated = { ...feed, group: trimmed }
-      setFeeds((current) => current.map((f) => (f.id === id ? updated : f)))
       // Looking at a group you have just emptied would show nothing at all.
       setGroupName((current) => (current === feed.group ? null : current))
       note((doc) => cloud.noteFeed(doc, updated))
-      await db.saveFeed(updated)
+      await editFeeds([updated])
     },
-    [note],
+    [note, editFeeds],
+  )
+
+  const renameFeed = useCallback(
+    async (id: string, title: string) => {
+      const feed = latest.current.feeds.find((f) => f.id === id)
+      if (!feed) return
+      let name = title.trim()
+      if (!name) {
+        // ponytail: an empty name asks the feed for its own title, once.
+        try {
+          name = (await resolveFeed(feed.url)).parsed.title
+        } catch {
+          name = ''
+        }
+        name ||= feed.url
+      }
+      if (name === feed.title) return
+      const updated = { ...feed, title: name }
+      note((doc) => cloud.noteFeed(doc, updated))
+      await editFeeds([updated])
+    },
+    [note, editFeeds],
   )
 
   const toggleGroup = useCallback((name: string) => {
@@ -772,11 +813,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const changes = cloud.reconcile(doc, localFeeds, localArticles)
 
     for (const id of changes.drop) await dropFeed(id)
-    if (changes.regroup.length) {
-      const byId = new Map(changes.regroup.map((f) => [f.id, f]))
-      setFeeds((current) => current.map((f) => byId.get(f.id) ?? f))
-      await db.saveFeeds(changes.regroup)
-    }
+    if (changes.regroup.length) await editFeeds(changes.regroup)
     if (changes.articles.length || changes.saved.length) {
       const saved = changes.saved.map((a) => ({ ...a, seq: nextSeq() }))
       const byId = new Map(changes.articles.map((a) => [a.id, a]))
@@ -795,7 +832,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     if (text !== remote) await cloudSet(text)
-  }, [dropFeed, ingest, nextSeq, persistArticles])
+  }, [dropFeed, editFeeds, ingest, nextSeq, persistArticles])
 
   const syncCloud = useCallback(async () => {
     if (!cloudDoc.current || syncing.current) return
@@ -855,7 +892,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     visible, selected, unreadCount, savedCount, unreadByFeed, groups, unreadByGroup,
     go, step, open, setQuery,
     setRead, toggleStar, markAllRead, loadFullText,
-    addFeed, removeFeed, setFeedGroup, toggleGroup, refreshAll, importOpml, exportOpml,
+    addFeed, removeFeed, setFeedGroup, renameFeed, toggleGroup, refreshAll, importOpml, exportOpml,
     update, setShowAdd, setZen, pane: pane === 'read' && !selected ? 'list' : pane, setPane, notify,
   }
 

@@ -223,8 +223,12 @@ export function reconcile(doc: CloudDoc, feeds: Feed[], articles: Article[]): Ch
         lastFetchedAt: 0,
         lastError: '',
       })
-    } else if (feed.group !== entry.group) {
-      changes.regroup.push({ ...feed, group: entry.group })
+    } else {
+      // A title that is only the address says nothing; a real one is a rename.
+      const title = entry.title && entry.title !== id ? entry.title : feed.title
+      if (feed.group !== entry.group || feed.title !== title) {
+        changes.regroup.push({ ...feed, group: entry.group, title })
+      }
     }
   }
 

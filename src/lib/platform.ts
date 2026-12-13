@@ -85,6 +85,20 @@ export async function openExternal(url: string): Promise<void> {
   await command<void>('open_external', { url })
 }
 
+/** The share sheet on iPhone; elsewhere the link goes on the clipboard. */
+export async function shareLink(title: string, url: string): Promise<'shared' | 'copied'> {
+  if (isMobile() && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, url })
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') throw error
+    }
+    return 'shared'
+  }
+  await navigator.clipboard.writeText(url)
+  return 'copied'
+}
+
 /** Writes text wherever this platform writes text. */
 export async function saveTextFile(name: string, contents: string, mime: string): Promise<void> {
   // ponytail: iOS has no save panel; the share sheet is its "Save to Files".

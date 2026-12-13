@@ -863,7 +863,15 @@ a.btn-ghost:hover { color: var(--color-accent); }
   font-weight: 600;
   font-size: 15px;
   line-height: 22px;
+  flex: 0 1 220px;
+  min-width: 0;
+  padding: 3px 6px;
+  margin-left: -6px;
+  min-height: 30px;
+  border-color: transparent;
+  background: none;
 }
+.set-feed-name:hover, .set-feed-name:focus { border-color: var(--color-divider); }
 .set-feed-url {
   flex: 1;
   min-width: 0;
@@ -1102,4 +1110,37 @@ body:not(.is-reader) {
   input,
   select,
   textarea { font-size: 16px; }
+}
+
+/* Touch: pull the list to refresh, swipe a row to mark read or save. */
+.list-pull {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 32px;
+  padding-bottom: 8px;
+  color: var(--color-accent-700);
+  overflow: hidden;
+}
+.swipe { position: relative; touch-action: pan-y; }
+.swipe[data-label]::before {
+  content: attr(data-label);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-accent-700);
+}
+.swipe[data-side='right']::before { justify-content: flex-end; }
+@media (hover: none) and (pointer: coarse) {
+  .list-body { overscroll-behavior-y: none; }
+  .swipe { background: var(--color-neutral-200); }
+  .swipe > .row { position: relative; background: var(--color-bg); }
+  .swipe > .row.is-selected { background: var(--color-neutral-200); }
 }

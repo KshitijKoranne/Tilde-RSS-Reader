@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { groupNames } from '../lib/feeds'
 import { hostOf } from '../lib/format'
 import { isDesktopApp, isMobile, isTouch, pickTextFile } from '../lib/platform'
@@ -93,9 +93,18 @@ const TOGGLES: { key: keyof Settings; label: string; note: string; appOnly?: boo
 function SubscriptionRow({ feed }: { feed: Feed }) {
   const store = useStore()
   const [group, setGroup] = useState(feed.group)
+  const [name, setName] = useState(feed.title)
 
-  // A rename or an OPML import can change this underneath the field.
+  // A rename or an OPML import can change these underneath the fields.
   useEffect(() => setGroup(feed.group), [feed.group])
+  useEffect(() => setName(feed.title), [feed.title])
+
+  const blurOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      event.currentTarget.blur()
+    }
+  }
 
   const commit = () => {
     if (group.trim() !== feed.group) void store.setFeedGroup(feed.id, group)
@@ -103,7 +112,16 @@ function SubscriptionRow({ feed }: { feed: Feed }) {
 
   return (
     <div className="set-feed">
-      <span className="set-feed-name">{feed.title}</span>
+      <input
+        className="input set-feed-name"
+        type="text"
+        aria-label={`Name for ${feed.title}`}
+        title="Rename this source. Clear it to use the feed's own name."
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onBlur={() => name.trim() !== feed.title && void store.renameFeed(feed.id, name)}
+        onKeyDown={blurOnEnter}
+      />
       <span className={`set-feed-url${feed.lastError ? ' set-feed-error' : ''}`}>
         {feed.lastError || hostOf(feed.url)}
       </span>
@@ -116,12 +134,7 @@ function SubscriptionRow({ feed }: { feed: Feed }) {
         value={group}
         onChange={(event) => setGroup(event.target.value)}
         onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.blur()
-          }
-        }}
+        onKeyDown={blurOnEnter}
       />
       <button
         type="button"
