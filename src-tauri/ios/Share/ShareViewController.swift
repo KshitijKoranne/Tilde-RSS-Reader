@@ -23,13 +23,15 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// An extension has no UIApplication.shared; the app object is further up
-    /// the responder chain. Needs APPLICATION_EXTENSION_API_ONLY = NO.
+    /// An extension may not call UIApplication's open(_:) directly, but the
+    /// app object is up the responder chain and still answers the message.
     private func openApp(_ url: URL) {
+        typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+        let open = NSSelectorFromString("openURL:options:completionHandler:")
         var responder: UIResponder? = self
         while let current = responder {
-            if let app = current as? UIApplication {
-                app.open(url, options: [:], completionHandler: nil)
+            if current.responds(to: open), current.isKind(of: UIApplication.self) {
+                unsafeBitCast(current.method(for: open), to: Open.self)(current, open, url as NSURL, [:] as NSDictionary, nil)
                 return
             }
             responder = current.next

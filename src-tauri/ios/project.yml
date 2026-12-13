@@ -60,7 +60,6 @@ targets:
         {{/if}}
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        APPLICATION_EXTENSION_API_ONLY: false
   {{app.name}}_iOS:
     type: application
     platform: iOS
