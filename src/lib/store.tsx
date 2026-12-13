@@ -17,7 +17,7 @@ import { groupFeeds, makeFeed, refreshFeeds, resolveFeed, toArticles, type FeedG
 import { plural } from './format'
 import { writeGlance } from './glance'
 import { downloadOpml, parseOpml } from './opml'
-import { cloudGet, cloudSet, setDockBadge } from './platform'
+import { cloudGet, cloudSet, onSharedLinks, setDockBadge } from './platform'
 import {
   DEFAULT_SETTINGS,
   RETENTION_DAYS,
@@ -634,6 +634,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [notify, nextSeq, note],
   )
+
+  // A page shared from Safari: find its feed and follow it, as Add a feed does.
+  useEffect(() => {
+    if (!ready) return
+    return onSharedLinks((url) =>
+      void addFeed(url).catch((caught) =>
+        notify(caught instanceof Error ? caught.message : 'Could not add that feed.', 'error'),
+      ),
+    )
+  }, [ready, addFeed, notify])
 
   /* Letting go of a source, here or on another device. */
   const dropFeed = useCallback(

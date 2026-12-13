@@ -1,7 +1,8 @@
-# Tauri CLI 2.12.4's iOS project template with two additions, marked "tilde":
-# iPhone only (the stock template leaves the iPad family on), and the privacy
-# manifest Apple requires. Pinned to that CLI version on purpose: when
-# @tauri-apps/cli is upgraded, re-copy its template and re-apply both lines.
+# Tauri CLI 2.12.4's iOS project template with three additions: iPhone only
+# (the stock template leaves the iPad family on), the privacy manifest Apple
+# requires, and the Share target (Safari's share sheet → Tilde). Pinned to that
+# CLI version on purpose: when @tauri-apps/cli is upgraded, re-copy its template
+# and re-apply all three.
 # Read from the repo root by `npm run ios:init`.
 name: {{app.name}}
 options:
@@ -32,6 +33,34 @@ targetTemplates:
     settings:
       groups: [app]
 targets:
+  # Safari's share sheet. Opens the app with tilde://add?url=…
+  Share:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../../ios/Share
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Tilde
+        CFBundleShortVersionString: {{apple.bundle-version-short}}
+        CFBundleVersion: "{{apple.bundle-version}}"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+    settings:
+      base:
+        PRODUCT_NAME: TildeShare
+        PRODUCT_BUNDLE_IDENTIFIER: {{app.identifier}}.share
+        {{#if apple.development-team}}
+        DEVELOPMENT_TEAM: {{apple.development-team}}
+        {{/if}}
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: false
   {{app.name}}_iOS:
     type: application
     platform: iOS
@@ -100,6 +129,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
       groups: [app]
     dependencies:
+      - target: Share
       - framework: {{ lib-output-file-name }}
         embed: false
       {{~#each ios-libraries}}

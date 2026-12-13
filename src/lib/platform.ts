@@ -163,6 +163,16 @@ export function connectDesktopShell(): void {
   })
 }
 
+/** Calls add for each page shared to Tilde from Safari, now and later. App only. */
+export function onSharedLinks(add: (url: string) => void): () => void {
+  if (!isDesktopApp()) return () => {}
+  const take = () => void command<string[]>('take_shared').then((urls) => urls.forEach(add))
+  let stop = () => {}
+  void import('@tauri-apps/api/event').then(({ listen }) => listen('shared', take)).then((unlisten) => (stop = unlisten))
+  take()
+  return () => stop()
+}
+
 export type SpeechState = 'idle' | 'speaking' | 'paused'
 
 /** Reads text aloud. The app uses Apple's own voices through the shell,

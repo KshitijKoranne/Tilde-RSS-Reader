@@ -10,7 +10,7 @@
  * storage, the entire interface — is the same TypeScript the website runs.
  */
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -331,6 +331,15 @@ fn speech(action: String) -> &'static str {
     speech::control(&action)
 }
 
+/// Pages shared to Tilde from Safari arrive as tilde://add?url=…, sometimes
+/// before the page has loaded, so they wait here until it asks.
+static SHARED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[tauri::command]
+fn take_shared() -> Vec<String> {
+    std::mem::take(&mut *SHARED.lock().unwrap())
+}
+
 /// iOS draws an icon badge only after the person allows it. The prompt shows
 /// once; after that iOS answers from what they chose. The Mac needs no ask.
 #[cfg(target_os = "ios")]
@@ -385,10 +394,22 @@ pub fn run() {
             cloud_set,
             allow_badge,
             speak,
-            speech
+            speech,
+            take_shared
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Tilde");
+        .build(tauri::generate_context!())
+        .expect("error while running Tilde")
+        .run(|_app, _event| {
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                use tauri::Emitter;
+                let added = urls.iter().filter(|u| u.scheme() == "tilde").filter_map(|u| {
+                    u.query_pairs().find(|(key, _)| key == "url").map(|(_, value)| value.into_owned())
+                });
+                SHARED.lock().unwrap().extend(added);
+                let _ = _app.emit("shared", ());
+            }
+        });
 }
 
 #[cfg(test)]

@@ -5,5 +5,15 @@
     <!-- Tilde only uses the encryption built into iOS (HTTPS), which is exempt. -->
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <!-- tilde://add?url=… — how the Safari share sheet hands a page to the app. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>in.kjrlabs.tilde</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>tilde</string></array>
+        </dict>
+    </array>
 </dict>
 </plist>
