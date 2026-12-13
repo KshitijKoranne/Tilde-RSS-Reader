@@ -80,6 +80,10 @@ export interface Settings {
   dockBadge: boolean
   /** App only: keep sources, read state and saved articles in step over iCloud. */
   icloudSync: boolean
+  /** Show read articles in the inbox too, not only unread ones. */
+  showRead: boolean
+  /** Articles with any of these words in the title or summary stay hidden. */
+  mutedWords: string[]
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -99,6 +103,8 @@ export const DEFAULT_SETTINGS: Settings = {
   refreshOnFocus: false,
   dockBadge: false,
   icloudSync: false,
+  showRead: false,
+  mutedWords: [],
 }
 
 /** 'welcome' is the first-run source picker; it is not a rail destination. */

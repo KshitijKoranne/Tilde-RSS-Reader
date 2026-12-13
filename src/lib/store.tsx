@@ -26,6 +26,7 @@ import {
   type Settings,
   type View,
 } from './types'
+import { muteTest } from './mute'
 
 const AUTO_REFRESH_MS = 15 * 60 * 1000
 
@@ -410,6 +411,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const byId = useMemo(() => new Map(articles.map((a) => [a.id, a])), [articles])
 
+  // Muted articles are still stored and searchable; they just never reach the
+  // inbox or its counts.
+  const muted = useMemo(() => muteTest(settings.mutedWords), [settings.mutedWords])
+  const unmuted = useMemo(() => (muted ? articles.filter((a) => !muted(a)) : articles), [articles, muted])
+
   const visible = useMemo(() => {
     if (view === 'saved') return articles.filter((a) => a.starred)
     // Search holds ids rather than the articles it found, so a row it is
@@ -424,20 +430,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? null
         : new Set(feeds.filter((f) => f.group === groupName).map((f) => f.id))
 
-    return articles.filter(
+    return unmuted.filter(
       (a) =>
-        (!a.read || sticky.has(a.id)) &&
+        (settings.showRead || !a.read || sticky.has(a.id)) &&
         (!feedId || a.feedId === feedId) &&
         (!inGroup || inGroup.has(a.feedId)),
     )
-  }, [articles, byId, searchIds, view, feedId, groupName, feeds, sticky])
+  }, [articles, unmuted, byId, searchIds, view, feedId, groupName, feeds, sticky, settings.showRead])
 
   const selected = useMemo(
     () => visible.find((a) => a.id === selectedId) ?? visible[0] ?? null,
     [visible, selectedId],
   )
 
-  const unreadCount = useMemo(() => articles.reduce((n, a) => n + (a.read ? 0 : 1), 0), [articles])
+  const unreadCount = useMemo(() => unmuted.reduce((n, a) => n + (a.read ? 0 : 1), 0), [unmuted])
 
   // Leave a crumb the landing page can read synchronously on the next visit.
   useEffect(() => {
@@ -463,12 +469,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const savedCount = useMemo(() => articles.reduce((n, a) => n + (a.starred ? 1 : 0), 0), [articles])
   const unreadByFeed = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const article of articles) {
+    for (const article of unmuted) {
       if (article.read) continue
       counts.set(article.feedId, (counts.get(article.feedId) ?? 0) + 1)
     }
     return counts
-  }, [articles])
+  }, [unmuted])
 
   const groups = useMemo(() => groupFeeds(feeds), [feeds])
 

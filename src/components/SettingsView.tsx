@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Key
 import { groupNames } from '../lib/feeds'
 import { hostOf } from '../lib/format'
 import { isDesktopApp, isMobile, isTouch, pickTextFile } from '../lib/platform'
+import { parseWords } from '../lib/mute'
 import { useStore } from '../lib/store'
 import type {
   Feed,
@@ -153,6 +154,7 @@ export function SettingsView() {
   const { settings } = store
   const [url, setUrl] = useState('')
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null)
+  const [muteText, setMuteText] = useState(settings.mutedWords.join(', '))
   const fileRef = useRef<HTMLInputElement>(null)
 
   const subscribe = async (event: FormEvent) => {
@@ -280,6 +282,22 @@ export function SettingsView() {
                 ? 'Nothing is ever thrown away. Search reaches back as far as you have been reading.'
                 : 'Articles older than this are let go once you have read them. Anything you saved is kept, whatever its age.'}
             </p>
+          </div>
+
+          <div className="field">
+            <label className="kicker set-label" htmlFor="set-mute">Mute words</label>
+            <input
+              id="set-mute"
+              className="input"
+              placeholder="crypto, election, spoilers"
+              value={muteText}
+              autoCapitalize="off"
+              onChange={(event) => {
+                setMuteText(event.target.value)
+                store.update({ mutedWords: parseWords(event.target.value) })
+              }}
+            />
+            <p className="set-note">Articles with any of these words in the title or summary stay out of your list. Separate words with commas.</p>
           </div>
 
           {TOGGLES.filter(

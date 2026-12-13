@@ -1144,3 +1144,8 @@ body:not(.is-reader) {
   .swipe > .row { position: relative; background: var(--color-bg); }
   .swipe > .row.is-selected { background: var(--color-neutral-200); }
 }
+
+/* Inbox: "Unread only" switch beside the count. */
+.list-meta-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.list-switch { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--color-neutral-700); cursor: pointer; white-space: nowrap; }
+.list-switch input { margin: 0; accent-color: var(--color-accent); }

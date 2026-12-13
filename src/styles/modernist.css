@@ -69,6 +69,38 @@
   --shadow-lg: 0 12px 32px color-mix(in srgb, #2d2b2b 22%, transparent);
 }
 
+/* Dark — follows the system setting. Same roles, ink and paper swapped;
+   the neutral ramp flips so step N keeps its contrast against the ground. */
+:root { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #171615;
+    --color-surface: #22201f;
+    --color-text: #ebe8e7;
+    --color-accent: #f2442a;
+    --color-divider: color-mix(in srgb, #ebe8e7 28%, transparent);
+
+    --color-neutral-100: #1c1a1a;
+    --color-neutral-200: #2a2827;
+    --color-neutral-300: #3a3737;
+    --color-neutral-400: #555252;
+    --color-neutral-500: #7d7979;
+    --color-neutral-600: #9b9797;
+    --color-neutral-700: #b6b2b2;
+    --color-neutral-800: #d0cccc;
+    --color-neutral-900: #eae7e7;
+
+    /* accent-700 is used as accent *text*; lift it so it reads on dark */
+    --color-accent-600: #ff563c;
+    --color-accent-700: #ff7d66;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-md: 0 3px 10px rgb(0 0 0 / 0.45);
+    --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+  }
+  .btn-primary { color: #fff; }
+}
+
 *,
 *::before,
 *::after {

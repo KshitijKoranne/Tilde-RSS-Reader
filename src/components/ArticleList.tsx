@@ -139,7 +139,7 @@ export function ArticleList() {
       ? 'Saved'
       : view === 'search'
         ? 'Search'
-        : (activeFeed?.title ?? store.groupName ?? 'Unread')
+        : (activeFeed?.title ?? store.groupName ?? (store.settings.showRead ? 'All articles' : 'Unread'))
 
   // What "sources" means here depends on how far the list is narrowed: one
   // feed, the feeds in a group, or everything.
@@ -182,7 +182,19 @@ export function ArticleList() {
             </button>
           )}
         </div>
-        <p className="kicker list-meta">{meta}</p>
+        <div className="list-meta-row">
+          <p className="kicker list-meta">{meta}</p>
+          {view === 'inbox' && (
+            <label className="kicker list-switch">
+              <input
+                type="checkbox"
+                checked={!store.settings.showRead}
+                onChange={(event) => store.update({ showRead: !event.target.checked })}
+              />
+              Unread only
+            </label>
+          )}
+        </div>
         {view === 'search' && (
           <input
             className="input list-search"
