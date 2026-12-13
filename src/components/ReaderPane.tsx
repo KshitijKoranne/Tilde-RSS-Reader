@@ -1,8 +1,10 @@
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fullDate } from '../lib/format'
 import { useMarkReadOnScroll, useScrollToTop } from '../lib/hooks'
-import { isTouch, shareLink } from '../lib/platform'
+import { isTouch, shareLink, speak, speechControl, type SpeechState } from '../lib/platform'
+import { readBody } from '../lib/bodies'
 import { useStore } from '../lib/store'
+import type { Article } from '../lib/types'
 import { ArticleBody } from './ArticleBody'
 import { PaneButton } from './PaneButton'
 import { TildeMark } from './TildeMark'
@@ -76,6 +78,44 @@ function EmptyState() {
   )
 }
 
+/** Listen, then Pause and Resume. Reading stops when you open another article. */
+function ListenButton({ article }: { article: Article }) {
+  const store = useStore()
+  const [state, setState] = useState<SpeechState>('idle')
+
+  // Ask now and then while it reads, so the button turns back at the end.
+  useEffect(() => {
+    if (state === 'idle') return
+    const timer = window.setInterval(() => void speechControl('state').then(setState), 1000)
+    return () => window.clearInterval(timer)
+  }, [state])
+
+  useEffect(() => {
+    setState('idle')
+    return () => void speechControl('stop')
+  }, [article.id])
+
+  const listen = async () => {
+    const body = await readBody(article.id)
+    await speak(`${article.title}.\n${body?.text || article.excerpt}`)
+    setState('speaking')
+  }
+
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost"
+      onClick={() =>
+        void (state === 'idle' ? listen() : speechControl(state === 'paused' ? 'resume' : 'pause').then(setState)).catch(
+          () => store.notify('Could not read this article aloud.', 'error'),
+        )
+      }
+    >
+      {state === 'idle' ? 'Listen' : state === 'paused' ? 'Resume' : 'Pause'}
+    </button>
+  )
+}
+
 export function ReaderPane() {
   const store = useStore()
   const { selected } = store
@@ -111,6 +151,7 @@ export function ReaderPane() {
         >
           {selected.read ? 'Mark unread' : 'Mark read'}
         </button>
+        <ListenButton article={selected} />
         {selected.link && (
           <button
             type="button"

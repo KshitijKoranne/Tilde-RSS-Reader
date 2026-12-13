@@ -162,3 +162,43 @@ export function connectDesktopShell(): void {
     void openExternal(anchor.href)
   })
 }
+
+export type SpeechState = 'idle' | 'speaking' | 'paused'
+
+/** Reads text aloud. The app uses Apple's own voices through the shell,
+ *  Premium ones included; a browser uses its built-in speech. */
+export async function speak(text: string): Promise<void> {
+  const lang = navigator.language || 'en-US'
+  if (isDesktopApp()) return command<void>('speak', { text, lang })
+  if (!('speechSynthesis' in window)) throw new Error('This browser cannot read aloud.')
+  speechSynthesis.cancel()
+  const voice = bestWebVoice(lang)
+  // ponytail: one utterance per paragraph, since Chrome drops very long ones
+  for (const part of text.split(/\n+/).map((t) => t.trim()).filter(Boolean)) {
+    const utterance = new SpeechSynthesisUtterance(part)
+    utterance.lang = lang
+    if (voice) utterance.voice = voice
+    speechSynthesis.speak(utterance)
+  }
+}
+
+/** Pause, resume or stop reading; 'state' only asks. */
+export async function speechControl(action: 'pause' | 'resume' | 'stop' | 'state'): Promise<SpeechState> {
+  if (isDesktopApp()) return command<SpeechState>('speech', { action })
+  if (!('speechSynthesis' in window)) return 'idle'
+  if (action === 'pause') speechSynthesis.pause()
+  if (action === 'resume') speechSynthesis.resume()
+  if (action === 'stop') speechSynthesis.cancel()
+  return speechSynthesis.paused ? 'paused' : speechSynthesis.speaking ? 'speaking' : 'idle'
+}
+
+/** The most natural voice a browser offers for the language, by its name. */
+function bestWebVoice(lang: string): SpeechSynthesisVoice | undefined {
+  const primary = lang.split('-')[0]
+  const score = (v: SpeechSynthesisVoice) =>
+    (/natural|neural|premium/i.test(v.name) ? 4 : 0) + (/enhanced|google/i.test(v.name) ? 2 : 0) + (v.lang === lang ? 1 : 0)
+  return speechSynthesis
+    .getVoices()
+    .filter((v) => v.lang.replace('_', '-').split('-')[0] === primary)
+    .sort((a, b) => score(b) - score(a))[0]
+}

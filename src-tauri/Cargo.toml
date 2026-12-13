@@ -30,12 +30,14 @@ encoding_rs = "0.8"
 
 # Both already in Cargo.lock through tauri; named here for iCloud sync.
 [target.'cfg(target_vendor = "apple")'.dependencies]
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSUbiquitousKeyValueStore"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSUbiquitousKeyValueStore", "NSArray", "NSEnumerator"] }
+# Listen to article: Apple's own voices, including the Premium ones people download.
+objc2 = "0.6"
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVSpeechSynthesis", "AVAudioSession", "AVAudioSessionTypes"] }
 
 # The iPhone shows an icon badge only after the person allows it.
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
-objc2 = "0.6"
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNUserNotificationCenter"] }
 
 [dev-dependencies]

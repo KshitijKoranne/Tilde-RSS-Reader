@@ -240,6 +240,97 @@ fn cloud_set(value: String) {
     cloud::set(&value)
 }
 
+/* Listen to article. Apple's own voices, on the device: free, offline, nothing
+ * to download from us, and the Premium and Enhanced voices people add in
+ * Settings > Accessibility > Spoken Content are open to apps (a web page only
+ * gets the basic ones). Sync commands, so this runs on the main thread. */
+#[cfg(target_vendor = "apple")]
+mod speech {
+    use objc2::rc::Retained;
+    use objc2_avf_audio::{
+        AVSpeechBoundary, AVSpeechSynthesisVoice, AVSpeechSynthesisVoiceQuality, AVSpeechSynthesizer,
+        AVSpeechUtterance,
+    };
+    use objc2_foundation::NSString;
+
+    thread_local! {
+        static SYNTH: Retained<AVSpeechSynthesizer> = unsafe { AVSpeechSynthesizer::new() };
+    }
+
+    /// The best installed voice for the language: Premium, then Enhanced, then
+    /// the system's own pick. Region breaks ties, so en-GB wins over en-US.
+    fn best_voice(lang: &str) -> Option<Retained<AVSpeechSynthesisVoice>> {
+        let primary = lang.split('-').next().unwrap_or(lang);
+        let best = unsafe { AVSpeechSynthesisVoice::speechVoices() }
+            .iter()
+            .filter(|v| unsafe { v.language() }.to_string().split('-').next() == Some(primary))
+            .max_by_key(|v| (unsafe { v.quality() }.0, unsafe { v.language() }.to_string() == lang));
+        match best {
+            Some(v) if unsafe { v.quality() } != AVSpeechSynthesisVoiceQuality::Default => Some(v),
+            _ => unsafe { AVSpeechSynthesisVoice::voiceWithLanguage(Some(&NSString::from_str(lang))) },
+        }
+    }
+
+    pub fn speak(text: &str, lang: &str) {
+        // Play through the silent switch, the way a podcast app does.
+        #[cfg(target_os = "ios")]
+        unsafe {
+            use objc2_avf_audio::{
+                AVAudioSession, AVAudioSessionCategoryOptions, AVAudioSessionCategoryPlayback,
+                AVAudioSessionModeSpokenAudio,
+            };
+            let session = AVAudioSession::sharedInstance();
+            if let (Some(category), Some(mode)) = (AVAudioSessionCategoryPlayback, AVAudioSessionModeSpokenAudio) {
+                let _ = session.setCategory_mode_options_error(category, mode, AVAudioSessionCategoryOptions::empty());
+            }
+            let _ = session.setActive_error(true);
+        }
+        SYNTH.with(|synth| unsafe {
+            synth.stopSpeakingAtBoundary(AVSpeechBoundary::Immediate);
+            let utterance = AVSpeechUtterance::speechUtteranceWithString(&NSString::from_str(text));
+            utterance.setVoice(best_voice(lang).as_deref());
+            synth.speakUtterance(&utterance);
+        })
+    }
+
+    /// "pause", "resume" or "stop"; answers "speaking", "paused" or "idle".
+    pub fn control(action: &str) -> &'static str {
+        SYNTH.with(|synth| unsafe {
+            match action {
+                "pause" => drop(synth.pauseSpeakingAtBoundary(AVSpeechBoundary::Word)),
+                "resume" => drop(synth.continueSpeaking()),
+                "stop" => drop(synth.stopSpeakingAtBoundary(AVSpeechBoundary::Immediate)),
+                _ => {}
+            }
+            if synth.isPaused() {
+                "paused"
+            } else if synth.isSpeaking() {
+                "speaking"
+            } else {
+                "idle"
+            }
+        })
+    }
+}
+
+#[cfg(not(target_vendor = "apple"))]
+mod speech {
+    pub fn speak(_text: &str, _lang: &str) {}
+    pub fn control(_action: &str) -> &'static str {
+        "idle"
+    }
+}
+
+#[tauri::command]
+fn speak(text: String, lang: String) {
+    speech::speak(&text, &lang)
+}
+
+#[tauri::command]
+fn speech(action: String) -> &'static str {
+    speech::control(&action)
+}
+
 /// iOS draws an icon badge only after the person allows it. The prompt shows
 /// once; after that iOS answers from what they chose. The Mac needs no ask.
 #[cfg(target_os = "ios")]
@@ -292,7 +383,9 @@ pub fn run() {
             open_external,
             cloud_get,
             cloud_set,
-            allow_badge
+            allow_badge,
+            speak,
+            speech
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tilde");

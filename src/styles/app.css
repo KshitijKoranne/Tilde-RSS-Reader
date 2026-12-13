@@ -1077,6 +1077,9 @@ body:not(.is-reader) {
   .read-head,
   .list-head,
   .settings-head { padding: 12px 16px; }
+  /* Room for every action on one line; the source name is in the list. */
+  .read-head .kicker { display: none; }
+  .read-head .nav-back { margin-right: auto; }
   .settings-body { padding-inline: 16px; }
   .read-title,
   .zen-title { font-size: min(var(--title-size), 9cqw); overflow-wrap: anywhere; }
