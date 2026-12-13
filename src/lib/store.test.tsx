@@ -129,6 +129,23 @@ describe('the reader, end to end', () => {
     expect(store.unreadByGroup.get('Technology')).toBe(2)
   })
 
+  it('keeps an article read that was marked read while a refresh was under way', async () => {
+    await act(async () => void (await store.addFeed(FEED_URL)))
+    const id = store.articles[0].id
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const serve = window.__TILDE_NATIVE_FETCH__!
+    window.__TILDE_NATIVE_FETCH__ = async (url) => (await gate, serve(url))
+
+    let refresh!: Promise<void>
+    act(() => void (refresh = store.refreshAll()))
+    await act(async () => store.setRead(id, true))
+    await act(async () => (release(), await refresh))
+
+    expect(store.articles.find((a) => a.id === id)?.read).toBe(true)
+    expect((await db.loadArticles()).find((a) => a.id === id)?.read).toBe(true)
+  })
+
   it('walks the panes a narrow window shows: list, article, sources, list', async () => {
     await act(async () => void (await store.addFeed(FEED_URL)))
     expect(store.pane).toBe('list')

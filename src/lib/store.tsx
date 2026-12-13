@@ -237,10 +237,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const fresh = incoming.map((i) => i.article)
       if (!nextFeeds.length && !fresh.length) return
 
+      /* The fetch took a while. Whatever was marked read or saved meanwhile, or
+       * arrived by another route, wins over the snapshot it started from. */
+      const now = new Map(latest.current.articles.map((a) => [a.id, a]))
+      for (const a of fresh) {
+        const current = now.get(a.id)
+        if (current) Object.assign(a, { read: current.read, starred: current.starred, seq: current.seq })
+      }
+
       // A new article that another device already read or saved arrives that way.
       const doc = cloudDoc.current
       for (const a of doc ? fresh : []) {
-        if (existing.has(a.id)) continue
+        if (now.has(a.id)) continue
         const read = doc!.read[cloud.hashId(a.id)]
         if (read) a.read = read > 0
         if (doc!.saved[a.id]) a.starred = doc!.saved[a.id].on
@@ -276,13 +284,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // boot refresh below is that first ask.
   const lastRefresh = useRef(Date.now())
 
+  // The timer, the window coming back and the button can all ask at once; one
+  // refresh at a time is enough.
+  const refreshingAll = useRef(false)
   const refreshAll = useCallback(async () => {
-    if (!latest.current.feeds.length) return
+    if (!latest.current.feeds.length || refreshingAll.current) return
+    refreshingAll.current = true
     lastRefresh.current = Date.now()
     setRefreshing(true)
     try {
       await ingest(latest.current.feeds)
     } finally {
+      refreshingAll.current = false
       setRefreshing(false)
     }
   }, [ingest])
@@ -328,15 +341,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       seq.current = storedArticles.reduce((n, a) => Math.max(n, a.seq ?? 0), 0) + 1
       setReady(true)
 
-      if (storedFeeds.length) {
-        lastRefresh.current = Date.now()
-        setRefreshing(true)
-        try {
-          await ingest(storedFeeds)
-        } finally {
-          if (!cancelled) setRefreshing(false)
-        }
-      }
+      if (storedFeeds.length) await refreshAll()
 
       // Once, after the reader already has something to look at.
       if (!cancelled) await prune(storedSettings.retention)
@@ -345,7 +350,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [ingest, prune])
+  }, [refreshAll, prune])
 
   useEffect(() => {
     const timer = window.setInterval(() => void refreshAll(), AUTO_REFRESH_MS)
@@ -627,17 +632,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (id: string) => {
       const feed = latest.current.feeds.find((f) => f.id === id)
       removed.current.add(id)
+      // Kept current at once: sync can drop several sources before a render.
+      const rest = latest.current.feeds.filter((f) => f.id !== id)
+      latest.current = { ...latest.current, feeds: rest }
       setFeeds((current) => current.filter((f) => f.id !== id))
       setArticles((current) => current.filter((a) => a.feedId !== id))
       setFeedId((current) => (current === id ? null : current))
       // Letting go of the last source in a group leaves that group nowhere to
       // point, so step back out to everything unread.
-      if (feed?.group && !latest.current.feeds.some((f) => f.id !== id && f.group === feed.group)) {
+      if (feed?.group && !rest.some((f) => f.group === feed.group)) {
         setGroupName((current) => (current === feed.group ? null : current))
       }
       // Dropping the last source lands you back where you started, rather than
       // on an empty list with no way to find the suggestions again.
-      if (latest.current.feeds.length <= 1) setView('welcome')
+      if (!rest.length) setView('welcome')
       await db.deleteFeed(id)
       return feed
     },
@@ -822,12 +830,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const pull = () => {
       if (document.visibilityState === 'visible') void syncCloud()
     }
+    // Going to the background syncs too: iOS may never run the push timer.
+    const flip = () => void syncCloud()
     const timer = window.setInterval(pull, CLOUD_POLL_MS)
-    document.addEventListener('visibilitychange', pull)
+    document.addEventListener('visibilitychange', flip)
     window.addEventListener('focus', pull)
     return () => {
       window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', pull)
+      document.removeEventListener('visibilitychange', flip)
       window.removeEventListener('focus', pull)
     }
   }, [ready, icloudSync, syncCloud])
