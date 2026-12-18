@@ -17,7 +17,7 @@ import { groupFeeds, makeFeed, refreshFeeds, resolveFeed, toArticles, type FeedG
 import { plural } from './format'
 import { writeGlance } from './glance'
 import { downloadOpml, parseOpml } from './opml'
-import { cloudGet, cloudSet, onSharedLinks, setDockBadge } from './platform'
+import { askForReviewIfDue, cloudGet, cloudSet, countForReview, onSharedLinks, setDockBadge } from './platform'
 import {
   DEFAULT_SETTINGS,
   RETENTION_DAYS,
@@ -466,6 +466,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [ready, dockBadge, unreadCount])
 
+  /* The rating prompt waits for a finished moment: back from an article to
+   * the list, or the last unread article read. */
+  const reviewMoment = useRef({ pane, unread: unreadCount })
+  useEffect(() => {
+    const last = reviewMoment.current
+    reviewMoment.current = { pane, unread: unreadCount }
+    if (!ready) return
+    if ((last.pane === 'read' && pane === 'list') || (last.unread > 0 && unreadCount === 0)) askForReviewIfDue()
+  }, [ready, pane, unreadCount])
+
   const savedCount = useMemo(() => articles.reduce((n, a) => n + (a.starred ? 1 : 0), 0), [articles])
   const unreadByFeed = useMemo(() => {
     const counts = new Map<string, number>()
@@ -522,6 +532,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSelectedId(id)
       setPane('read')
       setRead(id, true)
+      countForReview('reads')
     },
     [setRead],
   )

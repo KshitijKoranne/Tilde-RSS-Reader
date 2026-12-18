@@ -34,6 +34,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 # Listen to article: Apple's own voices, including the Premium ones people download.
 objc2 = "0.6"
 objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVSpeechSynthesis", "AVAudioSession", "AVAudioSessionTypes"] }
+# Apple's own star-rating prompt.
+objc2-store-kit = { version = "0.3", default-features = false, features = ["std", "SKStoreReviewController"] }
 
 # The iPhone shows an icon badge only after the person allows it.
 [target.'cfg(target_os = "ios")'.dependencies]

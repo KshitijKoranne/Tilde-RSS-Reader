@@ -15,6 +15,7 @@
  * client code.
  */
 
+import { version } from '../../package.json'
 import type { FetchedDocument } from './fetcher'
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
@@ -141,6 +142,7 @@ export async function pickTextFile(): Promise<string | null> {
  * the first fetch already has somewhere to go. A no-op in a browser. */
 export function connectDesktopShell(): void {
   if (!isDesktopApp()) return
+  countForReview('launches')
 
   // src/lib/fetcher.ts looks for exactly this and asks no further questions.
   window.__TILDE_NATIVE_FETCH__ = (url: string) =>
@@ -212,3 +214,36 @@ function bestWebVoice(lang: string): SpeechSynthesisVoice | undefined {
     .filter((v) => v.lang.replace('_', '-').split('-')[0] === primary)
     .sort((a, b) => score(b) - score(a))[0]
 }
+
+/* Apple's star-rating prompt, app only. Asked once Tilde has been used for
+ * real (3 launches, 10 articles), at most once per version, a moment after
+ * the person finishes reading. Apple may still show nothing. */
+const REVIEW_KEY = 'tilde.review'
+type ReviewState = { launches: number; reads: number; asked?: string }
+
+function reviewState(): ReviewState {
+  try {
+    return { launches: 0, reads: 0, ...JSON.parse(localStorage.getItem(REVIEW_KEY) ?? '{}') }
+  } catch {
+    return { launches: 0, reads: 0 }
+  }
+}
+
+export function countForReview(what: 'launches' | 'reads'): void {
+  if (!isDesktopApp()) return
+  const state = reviewState()
+  localStorage.setItem(REVIEW_KEY, JSON.stringify({ ...state, [what]: state[what] + 1 }))
+}
+
+/** True when it asked. Call at a calm moment, never on a tap. */
+export function askForReviewIfDue(): boolean {
+  if (!isDesktopApp()) return false
+  const state = reviewState()
+  if (state.launches < 3 || state.reads < 10 || state.asked === version) return false
+  localStorage.setItem(REVIEW_KEY, JSON.stringify({ ...state, asked: version }))
+  window.setTimeout(() => void command<void>('request_review').catch(() => {}), 2000)
+  return true
+}
+
+/** Apple's write-a-review page for Tilde. */
+export const REVIEW_URL = 'https://apps.apple.com/app/id6815928041?action=write-review'

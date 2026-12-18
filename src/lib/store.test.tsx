@@ -15,8 +15,10 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (command: string, args?: { value: string }) => {
     if (command === 'cloud_get') return icloud.value
     if (command === 'cloud_set') icloud.value = args!.value
+    if (command === 'take_shared') return []
   },
 }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 
 /* The reader end to end, minus the network and the interface.
  *

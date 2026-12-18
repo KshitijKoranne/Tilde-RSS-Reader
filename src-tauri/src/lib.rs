@@ -331,6 +331,20 @@ fn speech(action: String) -> &'static str {
     speech::control(&action)
 }
 
+/// Apple's star-rating prompt. Apple decides whether it shows: three times a
+/// year at most, never for TestFlight or a Developer ID build. A sync command,
+/// so it runs on the main thread.
+#[tauri::command]
+fn request_review() {
+    // ponytail: AppStore.requestReview(in:) is Swift only; this older call still
+    // works on iOS 18 and macOS 15. Move to a Swift plugin if Apple removes it.
+    #[cfg(target_vendor = "apple")]
+    #[allow(deprecated)]
+    unsafe {
+        objc2_store_kit::SKStoreReviewController::requestReview()
+    }
+}
+
 /// Pages shared to Tilde from Safari arrive as tilde://add?url=…, sometimes
 /// before the page has loaded, so they wait here until it asks.
 static SHARED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -395,6 +409,7 @@ pub fn run() {
             allow_badge,
             speak,
             speech,
+            request_review,
             take_shared
         ])
         .build(tauri::generate_context!())

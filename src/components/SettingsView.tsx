@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { groupNames } from '../lib/feeds'
 import { hostOf } from '../lib/format'
-import { isDesktopApp, isMobile, isTouch, pickTextFile } from '../lib/platform'
+import { REVIEW_URL, isDesktopApp, isMobile, isTouch, pickTextFile } from '../lib/platform'
 import { parseWords } from '../lib/mute'
 import { useStore } from '../lib/store'
 import type {
@@ -384,6 +384,16 @@ export function SettingsView() {
         <div className="set-feeds">
           <Suggestions compact />
         </div>
+
+        {isDesktopApp() && (
+          <>
+            <span className="kicker set-legend">Enjoying Tilde?</span>
+            <p className="set-prose">
+              A rating on the App Store helps other people find <Tilde />.{' '}
+              <a href={REVIEW_URL}>Rate Tilde</a>
+            </p>
+          </>
+        )}
 
         <span className="kicker set-legend">Privacy</span>
         {isDesktopApp() && isMobile() ? (
