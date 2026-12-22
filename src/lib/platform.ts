@@ -17,6 +17,7 @@
 
 import { version } from '../../package.json'
 import type { FetchedDocument } from './fetcher'
+import type { Article } from './types'
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
 
@@ -165,14 +166,45 @@ export function connectDesktopShell(): void {
   })
 }
 
-/** Calls add for each page shared to Tilde from Safari, now and later. App only. */
-export function onSharedLinks(add: (url: string) => void): () => void {
+/** Takes what the shell holds for us now, and again each time it says more
+ *  has arrived (a tilde:// link opened the app). App only. */
+let events: Promise<typeof import('@tauri-apps/api/event')> | null = null
+
+function onShellQueue<T>(name: string, handle: (value: T) => void): () => void {
   if (!isDesktopApp()) return () => {}
-  const take = () => void command<string[]>('take_shared').then((urls) => urls.forEach(add))
+  const take = () => void command<T>(name).then(handle)
   let stop = () => {}
-  void import('@tauri-apps/api/event').then(({ listen }) => listen('shared', take)).then((unlisten) => (stop = unlisten))
+  void (events ??= import('@tauri-apps/api/event'))
+    .then(({ listen }) => listen('shared', take))
+    .then((unlisten) => (stop = unlisten))
   take()
   return () => stop()
+}
+
+/** Calls add for each page shared to Tilde from Safari, now and later. App only. */
+export function onSharedLinks(add: (url: string) => void): () => void {
+  return onShellQueue<string[]>('take_shared', (urls) => urls?.forEach(add))
+}
+
+/** Calls open with the article a tap on the Home Screen widget asked for. */
+export function onWidgetOpen(open: (id: string) => void): () => void {
+  return onShellQueue<string | null>('take_opened', (id) => id && open(id))
+}
+
+/** What the iPhone widget shows: the unread count and the newest few unread
+ *  stories. A string, so an unchanged list is not sent again. */
+export function widgetSnapshot(articles: Article[], count: number): string {
+  const items = articles
+    .filter((a) => !a.read)
+    .sort((a, b) => b.publishedAt - a.publishedAt)
+    .slice(0, 4)
+    .map((a) => ({ id: a.id, title: a.title, feed: a.feedTitle, at: a.publishedAt }))
+  return JSON.stringify({ count, items })
+}
+
+/** Hands the widget its snapshot. Only the iPhone app has a widget. */
+export async function setWidget(json: string): Promise<void> {
+  if (isDesktopApp() && isMobile()) await command<void>('widget_set', { json })
 }
 
 export type SpeechState = 'idle' | 'speaking' | 'paused'

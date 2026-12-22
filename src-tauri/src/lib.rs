@@ -354,6 +354,32 @@ fn take_shared() -> Vec<String> {
     std::mem::take(&mut *SHARED.lock().unwrap())
 }
 
+/// A tap on the Home Screen widget arrives as tilde://open?id=…, and waits
+/// here the same way.
+static OPENED: Mutex<Option<String>> = Mutex::new(None);
+
+#[tauri::command]
+fn take_opened() -> Option<String> {
+    OPENED.lock().unwrap().take()
+}
+
+/// Hands the iPhone widget its snapshot of the unread list. WidgetKit is Swift
+/// only, so the app's small Swift class (ios/App/TildeWidgetBridge.swift) is
+/// found by name at run time and does the saving and the reload.
+#[tauri::command]
+fn widget_set(json: String) {
+    #[cfg(target_os = "ios")]
+    unsafe {
+        use objc2::{msg_send, runtime::AnyClass};
+        use objc2_foundation::NSString;
+        if let Some(bridge) = AnyClass::get(c"TildeWidgetBridge") {
+            let _: () = msg_send![bridge, save: &*NSString::from_str(&json)];
+        }
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = json;
+}
+
 /// iOS draws an icon badge only after the person allows it. The prompt shows
 /// once; after that iOS answers from what they chose. The Mac needs no ask.
 #[cfg(target_os = "ios")]
@@ -410,7 +436,9 @@ pub fn run() {
             speak,
             speech,
             request_review,
-            take_shared
+            take_shared,
+            take_opened,
+            widget_set
         ])
         .build(tauri::generate_context!())
         .expect("error while running Tilde")
@@ -418,10 +446,18 @@ pub fn run() {
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             if let tauri::RunEvent::Opened { urls } = _event {
                 use tauri::Emitter;
-                let added = urls.iter().filter(|u| u.scheme() == "tilde").filter_map(|u| {
-                    u.query_pairs().find(|(key, _)| key == "url").map(|(_, value)| value.into_owned())
-                });
-                SHARED.lock().unwrap().extend(added);
+                let param = |u: &tauri::Url, name: &str| {
+                    u.query_pairs().find(|(key, _)| key == name).map(|(_, value)| value.into_owned())
+                };
+                for u in urls.iter().filter(|u| u.scheme() == "tilde") {
+                    if u.host_str() == Some("open") {
+                        if let Some(id) = param(u, "id") {
+                            *OPENED.lock().unwrap() = Some(id);
+                        }
+                    } else if let Some(url) = param(u, "url") {
+                        SHARED.lock().unwrap().push(url);
+                    }
+                }
                 let _ = _app.emit("shared", ());
             }
         });

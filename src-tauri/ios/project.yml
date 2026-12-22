@@ -1,8 +1,8 @@
-# Tauri CLI 2.12.4's iOS project template with three additions: iPhone only
+# Tauri CLI 2.12.4's iOS project template with four additions: iPhone only
 # (the stock template leaves the iPad family on), the privacy manifest Apple
-# requires, and the Share target (Safari's share sheet → Tilde). Pinned to that
-# CLI version on purpose: when @tauri-apps/cli is upgraded, re-copy its template
-# and re-apply all three.
+# requires, the Share target (Safari's share sheet → Tilde) and the Widget
+# target with its App Group. Pinned to that CLI version on purpose: when
+# @tauri-apps/cli is upgraded, re-copy its template and re-apply all four.
 # Read from the repo root by `npm run ios:init`.
 name: {{app.name}}
 options:
@@ -60,6 +60,36 @@ targets:
         {{/if}}
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
+  # Home Screen widget (Red Wire). Reads the snapshot the app keeps in the
+  # App Group; a tap opens tilde://open?id=…
+  Widget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ../../ios/Widget
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Tilde
+        CFBundleShortVersionString: {{apple.bundle-version-short}}
+        CFBundleVersion: "{{apple.bundle-version}}"
+        UIAppFonts: [Archivo-600.ttf, Archivo-800.ttf, Archivo-900.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.in.kjrlabs.tilde]
+    settings:
+      base:
+        PRODUCT_NAME: TildeWidget
+        PRODUCT_BUNDLE_IDENTIFIER: {{app.identifier}}.widget
+        {{#if apple.development-team}}
+        DEVELOPMENT_TEAM: {{apple.development-team}}
+        {{/if}}
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
   {{app.name}}_iOS:
     type: application
     platform: iOS
@@ -73,6 +103,7 @@ targets:
       - path: Externals
         excludes: ["**/*.a"]
       - path: {{app.name}}_iOS
+      - path: ../../ios/App
       - path: {{app.asset-dir}}
         buildPhase: resources
         type: folder
@@ -107,6 +138,8 @@ targets:
       properties:
         # iCloud key-value storage, for the optional sync. Same store as the Mac app.
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
+        # Shared with the widget, which reads the unread snapshot from it.
+        com.apple.security.application-groups: [group.in.kjrlabs.tilde]
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
@@ -126,9 +159,11 @@ targets:
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
         TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
       groups: [app]
     dependencies:
       - target: Share
+      - target: Widget
       - framework: {{ lib-output-file-name }}
         embed: false
       {{~#each ios-libraries}}

@@ -17,7 +17,17 @@ import { groupFeeds, makeFeed, refreshFeeds, resolveFeed, toArticles, type FeedG
 import { plural } from './format'
 import { writeGlance } from './glance'
 import { downloadOpml, parseOpml } from './opml'
-import { askForReviewIfDue, cloudGet, cloudSet, countForReview, onSharedLinks, setDockBadge } from './platform'
+import {
+  askForReviewIfDue,
+  cloudGet,
+  cloudSet,
+  countForReview,
+  onSharedLinks,
+  onWidgetOpen,
+  setDockBadge,
+  setWidget,
+  widgetSnapshot,
+} from './platform'
 import {
   DEFAULT_SETTINGS,
   RETENTION_DAYS,
@@ -466,6 +476,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [ready, dockBadge, unreadCount])
 
+  /* The iPhone widget's copy of the newest unread stories. */
+  const widget = useMemo(() => widgetSnapshot(unmuted, unreadCount), [unmuted, unreadCount])
+  useEffect(() => {
+    if (ready) void setWidget(widget).catch(() => {})
+  }, [ready, widget])
+
   /* The rating prompt waits for a finished moment: back from an article to
    * the list, or the last unread article read. */
   const reviewMoment = useRef({ pane, unread: unreadCount })
@@ -655,6 +671,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ),
     )
   }, [ready, addFeed, notify])
+
+  /* A tap on the widget opens that story. */
+  useEffect(() => {
+    if (!ready) return
+    return onWidgetOpen((id) => {
+      if (!latest.current.articles.some((a) => a.id === id)) return
+      go('inbox')
+      open(id)
+    })
+  }, [ready, go, open])
 
   /* Letting go of a source, here or on another device. */
   const dropFeed = useCallback(

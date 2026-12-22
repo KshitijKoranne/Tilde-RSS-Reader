@@ -73,6 +73,9 @@ jobs:
           echo "::notice title=Built app::$APP | UIDeviceFamily=$FAMILY | MinOS=$(plutil -extract MinimumOSVersion raw -o - "$PLIST") | SDK=$(plutil -extract DTSDKName raw -o - "$PLIST" 2>/dev/null)"
           [ "$FAMILY" = "[1]" ] || { echo "::error::UIDeviceFamily is $FAMILY, expected [1]"; exit 1; }
           [ -f "$APP/PrivacyInfo.xcprivacy" ] || { echo "::error::PrivacyInfo.xcprivacy is not in the app"; exit 1; }
+          [ -d "$APP/PlugIns/TildeWidget.appex" ] || { echo "::error::widget extension is not in the app"; exit 1; }
+          ls "$APP/PlugIns/TildeWidget.appex"/Archivo-*.ttf >/dev/null || { echo "::error::widget fonts missing"; exit 1; }
+          echo "::notice title=PlugIns::$(ls "$APP/PlugIns" | tr '\n' ' ')"
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
           plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$PLIST" | grep -qi false \
             || { echo "::error::export-compliance key missing"; exit 1; }
